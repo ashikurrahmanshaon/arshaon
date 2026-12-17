@@ -267,8 +267,11 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
-  // Default: serve index.html
-  res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+  // Default: serve the CV + work status landing page (public/index.html).
+  // The previous ARSHAON OS page (INDEX_HTML) is kept only as a fallback.
+  const landingPath = path.join(PUBLIC_DIR, "index.html");
+  res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache" });
+  if (fs.existsSync(landingPath)) return fs.createReadStream(landingPath).pipe(res);
   res.end(INDEX_HTML);
 });
 
