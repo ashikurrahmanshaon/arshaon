@@ -20,7 +20,8 @@
    3. A still picture.
 
    Without this script, or without WebGL, the style sheet shows a still backdrop and the
-   browser's own blur. */
+   browser's own blur. To see either kind of glass on one machine, add ?glass=frost or
+   ?glass=blur to the address. */
 (function () {
   "use strict";
 

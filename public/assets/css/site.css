@@ -6,6 +6,9 @@
 
    On a wide screen every size hangs off the root font size, which follows the
    window, so the three slabs always fill about the same share of it.
+
+   A slab blurs what is behind it with backdrop-filter. Where that is too heavy
+   for the machine, assets/js/bg.js draws the blur itself (see .frost below).
    ========================================================================== */
 
 @font-face { font-family: "Sora"; font-style: normal; font-weight: 100 800; font-display: swap; src: url(../fonts/sora-latin-wght.woff2) format("woff2"); }
