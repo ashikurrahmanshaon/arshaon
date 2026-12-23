@@ -209,7 +209,10 @@
     ' float r=length(gl_PointCoord-0.5)*2.0;',
     ' float core=smoothstep(1.0,0.0,r);core*=core;',
     ' float disc=smoothstep(1.0,0.70,r)*(0.70+0.30*r);',           // a soft lens disc when out of focus
-    ' gl_FragColor=vec4(vCol*vA*mix(core,disc,vSoft*0.6),0.0);',
+    ' vec3 c=vCol*vA*mix(core,disc,vSoft*0.6);',
+    // The alpha is never below the colour, as a premultiplied canvas requires. Light written with alpha 0
+    // looks the same in most browsers but is undefined, and some drawing paths drop it.
+    ' gl_FragColor=vec4(c,min(1.0,max(c.r,max(c.g,c.b))));',
     '}'
   ].join('\n');
 
