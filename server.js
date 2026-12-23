@@ -28,6 +28,7 @@ const MIME_TYPES = {
   ".json": "application/json; charset=utf-8",
   ".txt": "text/plain; charset=utf-8",
   ".xml": "application/xml; charset=utf-8",
+  ".woff2": "font/woff2",
 };
 
 const INDEX_HTML = `<!DOCTYPE html>
@@ -261,13 +262,24 @@ const server = http.createServer(async (req, res) => {
       const ext = path.extname(candidate).toLowerCase();
       res.writeHead(200, {
         "Content-Type": MIME_TYPES[ext] || "application/octet-stream",
-        "Cache-Control": "public, max-age=3600",
+        // Pages are always fetched fresh; styles, scripts and pictures may be kept for an hour
+        // (styles and scripts carry a version in their address, so a new one is picked up at once).
+        "Cache-Control": ext === ".html" ? "no-cache" : "public, max-age=3600",
       });
       return fs.createReadStream(candidate).pipe(res);
     }
+
+    // Not a file in public/: answer with the not-found page and a real 404 status.
+    const lostPath = path.join(PUBLIC_DIR, "404.html");
+    if (fs.existsSync(lostPath)) {
+      res.writeHead(404, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache" });
+      return fs.createReadStream(lostPath).pipe(res);
+    }
+    res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-cache" });
+    return res.end("Not found");
   }
 
-  // Default: serve the CV + work status landing page (public/index.html).
+  // The home page (public/index.html).
   // The previous ARSHAON OS page (INDEX_HTML) is kept only as a fallback.
   const landingPath = path.join(PUBLIC_DIR, "index.html");
   res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache" });
