@@ -467,11 +467,6 @@
     if (bg) bg.draw(8);
     if (st) st.draw(12);
   }
-  window.__motion.retheme = function () {                    // the theme's colours changed: read them again
-    pal = palette();
-    if (reduce) still();
-  };
-
   function boot() {
     bg = initBg();
     if (bg) root.classList.add('gl-bg');

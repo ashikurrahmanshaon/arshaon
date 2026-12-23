@@ -63,21 +63,6 @@
     });
   }
 
-  /* ---------- cards lean a little toward the pointer ---------- */
-  if (fine && !reduce) {
-    each($$('[data-tilt3] > .panel:not(.scope)'), function (card) {
-      card.addEventListener('pointermove', function (ev) {
-        var r = card.getBoundingClientRect();
-        card.style.setProperty('--tx', ((ev.clientX - r.left) / r.width - 0.5).toFixed(3));
-        card.style.setProperty('--ty', ((ev.clientY - r.top) / r.height - 0.5).toFixed(3));
-      }, { passive: true });
-      card.addEventListener('pointerleave', function () {
-        card.style.setProperty('--tx', '0');
-        card.style.setProperty('--ty', '0');
-      });
-    });
-  }
-
   /* ---------- outline buttons: a soft light under the pointer ---------- */
   if (fine) {
     doc.addEventListener('pointermove', function (ev) {
@@ -177,23 +162,6 @@
       tx = ((tx % setW) + setW) % setW;
       track.style.transform = 'translate3d(' + (-tx).toFixed(2) + 'px,0,0)';
     });
-  }
-
-  /* ---------- process: each step lights up as it is reached ---------- */
-  var stepsEl = doc.querySelector('.steps');
-  if (stepsEl && 'IntersectionObserver' in window) {
-    var litIo = new IntersectionObserver(function (entries) {
-      entries.forEach(function (e) {
-        if (!e.isIntersecting) return;
-        e.target.classList.add('is-lit');
-        stepsEl.classList.add('is-lit');
-        litIo.unobserve(e.target);
-      });
-    }, { rootMargin: '0px 0px -22% 0px', threshold: 0.55 });
-    each($$('.step', stepsEl), function (el) { litIo.observe(el); });
-  } else if (stepsEl) {
-    stepsEl.classList.add('is-lit');
-    each($$('.step', stepsEl), function (el) { el.classList.add('is-lit'); });
   }
 
   /* ---------- a soft ring that trails the pointer and opens up over anything that can be used ---------- */
@@ -304,41 +272,6 @@
     foot.addEventListener('pointerleave', function () { mark.style.setProperty('--fo', '0'); });
   }
 
-  /* ---------- the wire from the ad's button to the page's headline ---------- */
-  var row = doc.querySelector('.flow__row');
-  if (row) {
-    var wsvg = row.querySelector('.flow__wire');
-    var from = row.querySelector('.mock--ad .mock__btn');
-    var adCard = row.querySelector('.mock--ad');
-    var pageCard = row.querySelector('.mock--page');
-    var to = row.querySelector('.mock--page .mock__say');
-    var drawWire = function () {
-      if (!wsvg || !from || !to) return;
-      var R = row.getBoundingClientRect(), A = from.getBoundingClientRect(), B = to.getBoundingClientRect();
-      if (!R.width) return;
-      wsvg.setAttribute('viewBox', '0 0 ' + R.width.toFixed(1) + ' ' + R.height.toFixed(1));
-      var x1, y1, x2, y2, d;
-      if (B.top > A.bottom) {                         // stacked on a phone: run down the page
-        x1 = A.left - R.left + A.width / 2; y1 = A.bottom - R.top + 8;
-        x2 = B.left - R.left + 26; y2 = (pageCard ? pageCard.getBoundingClientRect().top : B.top) - R.top - 6;
-        var my = (y1 + y2) / 2;
-        d = 'M' + x1.toFixed(1) + ' ' + y1.toFixed(1) + ' C ' + x1.toFixed(1) + ' ' + my.toFixed(1) + ', ' + x2.toFixed(1) + ' ' + my.toFixed(1) + ', ' + x2.toFixed(1) + ' ' + y2.toFixed(1);
-      } else {
-        x1 = (adCard ? adCard.getBoundingClientRect().right : A.right) - R.left + 6; y1 = A.top - R.top + A.height / 2;
-        x2 = B.left - R.left - 10; y2 = B.top - R.top + B.height / 2;
-        var mx = (x1 + x2) / 2;
-        d = 'M' + x1.toFixed(1) + ' ' + y1.toFixed(1) + ' C ' + mx.toFixed(1) + ' ' + y1.toFixed(1) + ', ' + mx.toFixed(1) + ' ' + y2.toFixed(1) + ', ' + x2.toFixed(1) + ' ' + y2.toFixed(1);
-      }
-      each($$('path', wsvg), function (p) { p.setAttribute('d', d); });
-    };
-    drawWire();
-    window.addEventListener('resize', drawWire, { passive: true });
-    window.addEventListener('load', drawWire);
-    if (doc.fonts && doc.fonts.ready) doc.fonts.ready.then(drawWire);
-    var flowPanel = row.parentNode;                   // the card moves a little as it arrives: measure again once it has landed
-    if (flowPanel) flowPanel.addEventListener('transitionend', function (ev) { if (ev.target === flowPanel) drawWire(); });
-  }
-
   /* ---------- copy buttons ---------- */
   var flash = function (btn) {
     var done = btn.getAttribute('data-done');
@@ -354,7 +287,6 @@
   };
   var selectNode = function (node) {
     try {
-      if (node.select) { node.focus(); node.select(); return; }
       var range = doc.createRange();
       range.selectNodeContents(node);
       var sel = window.getSelection();
@@ -363,66 +295,12 @@
     } catch (e) { /* nothing more to try */ }
   };
   doc.addEventListener('click', function (ev) {
-    var btn = ev.target.closest ? ev.target.closest('[data-copy],[data-copy-from]') : null;
+    var btn = ev.target.closest ? ev.target.closest('[data-copy]') : null;
     if (!btn) return;
-    var src = btn.getAttribute('data-copy-from') ? doc.getElementById(btn.getAttribute('data-copy-from')) : null;
-    var text = src ? src.value : btn.getAttribute('data-copy');
-    var fallback = function () { selectNode(src || doc.getElementById('email-text') || btn); };
+    // if the browser will not copy, select the text beside the button so it can be copied by hand
+    var fallback = function () { selectNode(btn.previousElementSibling || btn); };
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(function () { flash(btn); }, fallback);
+      navigator.clipboard.writeText(btn.getAttribute('data-copy')).then(function () { flash(btn); }, fallback);
     } else fallback();
   });
-
-  /* ---------- contact form: opens a prefilled email draft, never claims to send ---------- */
-  var form = doc.getElementById('contact-form');
-  if (form) {
-    var TO = 'contact@arshaon.com';
-    var setErr = function (input, msg) {
-      var id = input.id + '-err';
-      var old = doc.getElementById(id);
-      if (old) old.parentNode.removeChild(old);
-      if (!msg) { input.removeAttribute('aria-invalid'); input.removeAttribute('aria-describedby'); return; }
-      var p = doc.createElement('p');
-      p.className = 'field__err';
-      p.id = id;
-      p.textContent = msg;
-      input.setAttribute('aria-invalid', 'true');
-      input.setAttribute('aria-describedby', id);
-      input.parentNode.appendChild(p);
-    };
-    var check = function (input) {
-      var v = input.value.trim();
-      var msg = '';
-      if (input.name === 'name' && !v) msg = 'Add your name so I know who is writing.';
-      if (input.name === 'email') {
-        if (!v) msg = 'Add your email so I can reply.';
-        else if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v)) msg = 'That email doesn’t look complete. Check for a missing @ or ending.';
-      }
-      if (input.name === 'message' && v.length < 10) msg = 'Add a sentence or two about the project.';
-      setErr(input, msg);
-      return !msg;
-    };
-    each($$('input, textarea', form), function (input) {
-      if (input.readOnly) return;
-      input.addEventListener('blur', function () { if (input.getAttribute('aria-invalid')) check(input); });
-      input.addEventListener('input', function () { if (input.getAttribute('aria-invalid')) check(input); });
-    });
-    form.addEventListener('submit', function (ev) {
-      ev.preventDefault();
-      var f = form.elements;
-      var bad = null;
-      [f.name, f.email, f.message].forEach(function (input) { if (!check(input) && !bad) bad = input; });
-      if (bad) { bad.focus(); return; }
-      var need = f.need.value;
-      var subject = 'Project enquiry: ' + need;
-      var body = 'Hi Shaon,\n\n' + f.message.value.trim() + '\n\nWhat I need: ' + need + '\n\n' + f.name.value.trim() + '\n' + f.email.value.trim() + '\n';
-      var draft = doc.getElementById('draft');
-      var out = doc.getElementById('f-draft');
-      if (out) out.value = 'To: ' + TO + '\nSubject: ' + subject + '\n\n' + body;
-      if (draft) draft.hidden = false;
-      try {
-        window.location.href = 'mailto:' + TO + '?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
-      } catch (e) { /* the copyable draft below is the fallback */ }
-    });
-  }
 })();

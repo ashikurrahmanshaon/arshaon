@@ -128,6 +128,9 @@ const INDEX_HTML = `<!DOCTYPE html>
 </body>
 </html>`;
 
+// The CV used to be a page of its own; it is now a part of the one page.
+const MOVED = { "/cv.html": "/#cv", "/cv": "/#cv" };
+
 const server = http.createServer((req, res) => {
   const rawPath = (req.url || "/").split("?")[0];
   let cleanPath = "/";
@@ -168,6 +171,13 @@ const server = http.createServer((req, res) => {
         "Cache-Control": ext === ".html" ? "no-cache" : "public, max-age=3600",
       });
       return fs.createReadStream(candidate).pipe(res);
+    }
+
+    // Addresses of the earlier, longer version of the site: send them to the matching part of the one page.
+    const moved = MOVED[cleanPath] || (cleanPath === "/work" || cleanPath.startsWith("/work/") ? "/#work" : null);
+    if (moved) {
+      res.writeHead(301, { Location: moved, "Cache-Control": "no-cache" });
+      return res.end();
     }
 
     // Not a file in public/: answer with the not-found page and a real 404 status.
