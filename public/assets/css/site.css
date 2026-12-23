@@ -222,9 +222,10 @@ button { font: inherit; color: inherit; border: 0; cursor: pointer; }
 }
 .mail span { min-width: 0; overflow-wrap: anywhere; }
 
-/* ---------- work: three pieces, each a picture and a line ----------
-   Phone: one beside the next, swiped sideways. From 700px: three rows, picture on the left.
-   Between 900px and 1240px, where the slab runs the full width: three across. */
+/* ---------- work: two pieces, each a picture and a line ----------
+   Phone: one beside the other, swiped sideways. From 700px: two rows, picture on the left.
+   Between 900px and 1240px, where the slab runs the full width: side by side.
+   Wide screen: the live product large on top, the campaign as a row under it. */
 
 .works { display: grid; gap: 0.75rem; flex: 1; }
 .work {
@@ -267,7 +268,7 @@ a.work:hover h3 svg { translate: 0.125rem -0.125rem; color: #fff; }
 .flow__to { width: 0.75rem; height: 1.125rem; color: var(--text-3); }
 .flow__g { padding: 0.375rem 0.75rem; border: 1px dashed rgb(255 255 255 / 0.42); border-radius: 999px; font: 500 0.75rem/1 var(--font); white-space: nowrap; }
 
-/* which of the three is showing, on a phone */
+/* which of the two is showing, on a phone */
 .dots { display: none; }
 
 @media (max-width: 699.98px) {
@@ -398,10 +399,10 @@ a.work:hover h3 svg { translate: 0.125rem -0.125rem; color: #fff; }
   .file { align-self: end; }
 }
 
-/* ---------- wide tablets and small laptop windows: the work three across ---------- */
+/* ---------- wide tablets and small laptop windows: the work side by side ---------- */
 
 @media (min-width: 900px) and (max-width: 1239.98px) {
-  .works { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: auto; }
+  .works { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: auto; }
   .work { display: flex; flex-direction: column; gap: 0.75rem; padding: 0.625rem 0.625rem 1rem; }
   .work__txt { padding-inline: 0.5rem; }
 }
@@ -435,6 +436,11 @@ a.work:hover h3 svg { translate: 0.125rem -0.125rem; color: #fff; }
   .pane--profile { flex-direction: column; gap: 0; }
   .pane--profile .about { flex: none; display: block; }
   a.work:hover { translate: 0 -0.1875rem; }
+  /* the live product takes the height that is left, its picture cropped from the top to fit */
+  .works { grid-template-rows: minmax(0, 1fr) auto; grid-auto-rows: auto; }
+  .work--lead { display: flex; flex-direction: column; align-items: stretch; gap: 0.75rem; padding: 0.625rem 0.625rem 1rem; }
+  .work--lead .work__shot { flex: 1 1 8rem; min-height: 8rem; aspect-ratio: auto; }
+  .work--lead .work__txt { flex: none; padding-inline: 0.5rem; }
   .pane--cv { display: flex; }
   .file { align-self: auto; }
 }
