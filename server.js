@@ -1,7 +1,6 @@
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
-const crypto = require("crypto");
 
 if (process.argv.includes("--check")) {
   console.log("Build check complete — ARSHAON OS ready.");
@@ -10,9 +9,6 @@ if (process.argv.includes("--check")) {
 
 const PORT = process.env.PORT || 3000;
 const PUBLIC_DIR = path.join(__dirname, "public");
-const DATA_DIR = path.join(__dirname, "data");
-const INBOX_FILE = path.join(DATA_DIR, "private-inbox.json");
-const INBOX_PASS = process.env.INBOX_PASSWORD || "arshaon2026";
 
 const MIME_TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -132,108 +128,13 @@ const INDEX_HTML = `<!DOCTYPE html>
 </body>
 </html>`;
 
-function readInbox() {
-  try {
-    if (!fs.existsSync(INBOX_FILE)) return [];
-    const raw = fs.readFileSync(INBOX_FILE, "utf8");
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
-function writeInbox(items) {
-  try {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-    fs.writeFileSync(INBOX_FILE, JSON.stringify(items, null, 2), "utf8");
-  } catch {}
-}
-
-function readJsonBody(req) {
-  return new Promise((resolve) => {
-    let body = "";
-    req.on("data", (chunk) => {
-      body += chunk;
-      if (body.length > 1e6) req.destroy();
-    });
-    req.on("end", () => {
-      try {
-        resolve(JSON.parse(body || "{}"));
-      } catch {
-        resolve({});
-      }
-    });
-    req.on("error", () => resolve({}));
-  });
-}
-
-function sendJson(res, status, data) {
-  res.writeHead(status, { "Content-Type": "application/json; charset=utf-8" });
-  res.end(JSON.stringify(data));
-}
-
-const server = http.createServer(async (req, res) => {
+const server = http.createServer((req, res) => {
   const rawPath = (req.url || "/").split("?")[0];
   let cleanPath = "/";
   try {
     cleanPath = decodeURIComponent(rawPath);
   } catch {
     cleanPath = rawPath;
-  }
-
-  // API endpoints for Notes, Mail, and Private Inbox
-  if (req.method === "POST" && cleanPath === "/api/note") {
-    const body = await readJsonBody(req);
-    if (body && body.website) return sendJson(res, 200, { ok: true });
-    const note = String((body && body.note) || "").trim();
-    const email = String((body && body.email) || "").trim();
-    if (!note) return sendJson(res, 400, { ok: false, error: "Please write a note first." });
-    const items = readInbox();
-    const item = {
-      id: crypto.randomUUID ? crypto.randomUUID() : "n_" + Date.now(),
-      kind: "note",
-      email,
-      text: note,
-      time: Math.floor(Date.now() / 1000),
-    };
-    items.unshift(item);
-    writeInbox(items.slice(0, 500));
-    return sendJson(res, 200, { ok: true, id: item.id, receivedAt: new Date(item.time * 1000).toISOString() });
-  }
-
-  if (req.method === "POST" && cleanPath === "/api/mail") {
-    const body = await readJsonBody(req);
-    if (body && body.website) return sendJson(res, 200, { ok: true });
-    const message = String((body && body.message) || "").trim();
-    const subject = String((body && body.subject) || "").trim();
-    const email = String((body && body.email) || "").trim();
-    if (!message) return sendJson(res, 400, { ok: false, error: "Please write a message." });
-    const fullText = subject ? `${subject}\n\n${message}` : message;
-    const items = readInbox();
-    const item = {
-      id: crypto.randomUUID ? crypto.randomUUID() : "m_" + Date.now(),
-      kind: "mail",
-      email,
-      subject,
-      text: fullText,
-      time: Math.floor(Date.now() / 1000),
-    };
-    items.unshift(item);
-    writeInbox(items.slice(0, 500));
-    return sendJson(res, 200, { ok: true, id: item.id, receivedAt: new Date(item.time * 1000).toISOString() });
-  }
-
-  if (req.method === "POST" && cleanPath === "/api/inbox") {
-    const body = await readJsonBody(req);
-    const pass = String((body && body.password) || "").trim();
-    if (pass !== INBOX_PASS) return sendJson(res, 401, { ok: false, error: "wrong password" });
-    let items = readInbox();
-    if (body && body.action === "delete" && body.id) {
-      items = items.filter((x) => x.id !== String(body.id));
-      writeInbox(items);
-    }
-    return sendJson(res, 200, { ok: true, notes: items });
   }
 
   // Serve styles.css from src/styles/globals.css
