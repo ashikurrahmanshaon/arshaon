@@ -1,306 +1,148 @@
-/* arshaon.com: page behaviour. Everything is optional: the page reads and works without it. */
+/* The page works without this file. It adds three things: the board leaning toward the
+   mouse, the light on each card following it, and the Copy button. */
 (function () {
-  'use strict';
+  "use strict";
 
-  var doc = document;
-  var root = doc.documentElement;
-  var M = window.__motion || { ptr: { x: 0, y: 0 }, reduce: false, onFrame: function () {} };
-  var reduce = M.reduce;
-  var fine = !!(window.matchMedia && matchMedia('(hover: hover) and (pointer: fine)').matches);
-  var each = function (list, fn) { Array.prototype.forEach.call(list, fn); };
-  var $$ = function (sel, el) { return (el || doc).querySelectorAll(sel); };
+  var root = document.documentElement;
+  var mm = window.matchMedia ? function (q) { return window.matchMedia(q); } : function () { return { matches: false }; };
+  var still = mm("(prefers-reduced-motion: reduce)");
+  var fine = mm("(hover: hover) and (pointer: fine)");
+  var wide = mm("(min-width: 1240px)");
 
-  /* ---------- things that only move while they are on screen ---------- */
-  var REVEAL = '.panel, [data-rv], [data-in]';
-  if ('IntersectionObserver' in window) {
-    var amb = new IntersectionObserver(function (entries) {
-      entries.forEach(function (e) { e.target.classList.toggle('is-in', e.isIntersecting); });
-    }, { rootMargin: '0px 0px -6% 0px', threshold: 0.05 });
-    each($$('.amb'), function (el) { amb.observe(el); });
+  /* ---- the board leans toward the mouse, then comes to rest ----
+     It leans while the mouse moves and levels out a moment after it stops, so that
+     text being read is always flat and sharp. */
+  var board = document.getElementById("board");
+  var tilt = { x: 0, y: 0, ax: 0, ay: 0, raf: 0, moved: 0, then: 0 };
+  var MAX = 3.6;                                           // degrees
+  var REST = 900;                                          // ms without movement before it levels out
 
-    // Blocks that arrive once. Whatever is already on screen stays exactly as it is;
-    // only what is still below the fold is held back, and only once this script is running.
-    var vh = window.innerHeight || 800;
-    var once = new IntersectionObserver(function (entries) {
-      entries.forEach(function (e) {
-        if (e.isIntersecting) { e.target.classList.add('is-in'); once.unobserve(e.target); }
-      });
-    }, { rootMargin: '0px 0px -7% 0px', threshold: 0.12 });
-    each($$(REVEAL), function (el) {
-      if (el.getBoundingClientRect().top < vh * 0.94) el.classList.add('is-in', 'was-in');
-      else once.observe(el);
-    });
-    root.classList.add('rv-on');
-  } else {
-    each($$('.amb, ' + REVEAL), function (el) { el.classList.add('is-in'); });
-  }
-
-  /* ---------- panels: a light that follows the pointer along the borders ---------- */
-  if (fine) {
-    each($$('[data-spot]'), function (group) {
-      var panels = group.classList.contains('panel') ? [group] : Array.prototype.slice.call($$('.panel', group));
-      var pending = null;
-      group.addEventListener('pointermove', function (ev) {
-        var first = !pending;
-        pending = ev;
-        if (!first) return;
-        requestAnimationFrame(function () {
-          if (!pending) return;
-          var x = pending.clientX, y = pending.clientY;
-          pending = null;
-          panels.forEach(function (p) {
-            var r = p.getBoundingClientRect();
-            p.style.setProperty('--mx', (x - r.left).toFixed(1) + 'px');
-            p.style.setProperty('--my', (y - r.top).toFixed(1) + 'px');
-            p.style.setProperty('--spot', '1');
-          });
-        });
-      }, { passive: true });
-      group.addEventListener('pointerleave', function () {
-        pending = null;
-        panels.forEach(function (p) { p.style.setProperty('--spot', '0'); });
-      });
-    });
-  }
-
-  /* ---------- outline buttons: a soft light under the pointer ---------- */
-  if (fine) {
-    doc.addEventListener('pointermove', function (ev) {
-      var b = ev.target && ev.target.closest ? ev.target.closest('.btn--line') : null;
-      if (!b) return;
-      var r = b.getBoundingClientRect();
-      b.style.setProperty('--bx', (ev.clientX - r.left).toFixed(0) + 'px');
-      b.style.setProperty('--by', (ev.clientY - r.top).toFixed(0) + 'px');
-    }, { passive: true });
-  }
-
-  /* ---------- nav: settles once the page is scrolled, and a line that fills as it is read ---------- */
-  var nav = doc.querySelector('.nav');
-  var bar = doc.querySelector('.nav__bar');
-  if (bar) {
-    var lastP = -1, stuck = null;
-    var hero = doc.querySelector('.hero');
-    var onScroll = function () {
-      var y = window.pageYOffset || 0;
-      if (hero && !reduce) hero.style.setProperty('--sc', Math.min(1, y / Math.max(1, hero.offsetHeight)).toFixed(4));
-      var max = root.scrollHeight - window.innerHeight;
-      var p = max > 0 ? Math.min(1, Math.max(0, y / max)) : 0;
-      if (Math.abs(p - lastP) > 0.001) { lastP = p; bar.style.setProperty('--scroll', p.toFixed(4)); }
-      var s = y > 24;
-      if (s !== stuck && nav) { stuck = s; nav.classList.toggle('is-stuck', s); }
-    };
-    window.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('resize', onScroll, { passive: true });
-    onScroll();
-  }
-
-  /* ---------- nav: a pill that sits behind the current section and follows the pointer ---------- */
-  var links = $$('[data-nav]:not(section)');
-  var linkBox = doc.querySelector('.nav__links');
-  var ind = doc.querySelector('.nav__ind');
-  var current = null, hovered = null;
-  var place = function () {
-    if (!ind || !linkBox) return;
-    var target = hovered;
-    if (!target) each($$('a[aria-current="true"]', linkBox), function (a) { target = a; });
-    if (target && target.offsetWidth) {
-      ind.style.width = target.offsetWidth + 'px';
-      ind.style.transform = 'translateX(' + target.offsetLeft + 'px)';
-      ind.style.opacity = '1';
-    } else ind.style.opacity = '0';
-  };
-  var setCurrent = function (name) {
-    if (name === current) return;
-    current = name;
-    each(links, function (a) {
-      if (a.getAttribute('data-nav') === name) a.setAttribute('aria-current', 'true');
-      else a.removeAttribute('aria-current');
-    });
-    place();
-  };
-  if (linkBox && fine) {
-    each($$('a', linkBox), function (a) {
-      a.addEventListener('pointerenter', function () { hovered = a; place(); });
-    });
-    linkBox.addEventListener('pointerleave', function () { hovered = null; place(); });
-  }
-  var sections = $$('section[data-nav]');
-  if (sections.length && 'IntersectionObserver' in window) {
-    var seen = {};
-    var navIo = new IntersectionObserver(function (entries) {
-      entries.forEach(function (e) { seen[e.target.id] = e.isIntersecting ? e.target.getAttribute('data-nav') : null; });
-      var name = null;
-      each(sections, function (s) { if (seen[s.id]) name = seen[s.id]; });
-      setCurrent(name);
-    }, { rootMargin: '-45% 0px -50% 0px' });
-    each(sections, function (s) { navIo.observe(s); });
-    window.addEventListener('resize', place, { passive: true });
-    if (doc.fonts && doc.fonts.ready) doc.fonts.ready.then(place);
-  }
-
-  /* ---------- hero ticker: drifts on its own, and runs with the page when it is scrolled ---------- */
-  var track = doc.querySelector('.ticker__track');
-  if (track && !reduce && window.__motion) {
-    var setW = 0, tx = 0, vel = 0, lastY = window.pageYOffset || 0, way = 1, held = false, flow = 1;
-    var heroEl = doc.querySelector('.hero');
-    var measureTrack = function () { var first = track.firstElementChild; setW = first ? first.offsetWidth : 0; };
-    measureTrack();
-    window.addEventListener('resize', measureTrack, { passive: true });
-    if (doc.fonts && doc.fonts.ready) doc.fonts.ready.then(measureTrack);
-    track.classList.add('is-driven');
-    track.parentNode.addEventListener('pointerenter', function () { held = true; });
-    track.parentNode.addEventListener('pointerleave', function () { held = false; });
-    M.onFrame(function (t, dt) {
-      var y = window.pageYOffset || 0;
-      var v = (y - lastY) / Math.max(dt, 0.004);
-      lastY = y;
-      if (!setW || (heroEl && !heroEl.classList.contains('is-in'))) return;
-      vel += (v - vel) * Math.min(1, dt * 6);
-      if (Math.abs(vel) > 60) way = vel > 0 ? 1 : -1;
-      flow += ((held ? 0 : 1) - flow) * Math.min(1, dt * 5);
-      tx += (setW / 52 + Math.min(1400, Math.abs(vel)) * 0.3) * way * flow * dt;
-      tx = ((tx % setW) + setW) % setW;
-      track.style.transform = 'translate3d(' + (-tx).toFixed(2) + 'px,0,0)';
-    });
-  }
-
-  /* ---------- a soft ring that trails the pointer and opens up over anything that can be used ---------- */
-  if (fine && !reduce && window.__motion) {
-    var cur = doc.createElement('div');
-    cur.className = 'cursor';
-    cur.setAttribute('aria-hidden', 'true');
-    cur.appendChild(doc.createElement('i'));                 // the ring itself; the holder carries the position
-    doc.body.appendChild(cur);
-    var cx = -100, cy = -100, ctx = -100, cty = -100, shown = false, mode = '';
-    doc.addEventListener('pointermove', function (ev) {
-      if (ev.pointerType === 'touch') return;
-      ctx = ev.clientX; cty = ev.clientY;
-      if (!shown) { shown = true; cx = ctx; cy = cty; cur.classList.add('is-on'); }
-      var el = ev.target && ev.target.closest ? ev.target.closest('input, textarea, select, a, button, label, .stage') : null;
-      var m = !el ? '' : (el.classList.contains('stage') ? 'turn' : (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) ? 'text' : 'link'));
-      if (m !== mode) { mode = m; cur.setAttribute('data-mode', m); }
-    }, { passive: true });
-    root.addEventListener('pointerleave', function () { shown = false; cur.classList.remove('is-on'); });
-    doc.addEventListener('pointerdown', function () { cur.classList.add('is-down'); });
-    doc.addEventListener('pointerup', function () { cur.classList.remove('is-down'); });
-    M.onFrame(function (t, dt) {
-      if (!shown) return;
-      var k = 1 - Math.pow(0.0004, dt);
-      cx += (ctx - cx) * k; cy += (cty - cy) * k;
-      cur.style.transform = 'translate3d(' + cx.toFixed(1) + 'px,' + cy.toFixed(1) + 'px,0)';
-    });
-  }
-
-  /* ---------- work: real screenshots, changing inside the device ---------- */
-  each($$('[data-show]'), function (show) {
-    var sets = Array.prototype.slice.call($$('[data-shots]', show));
-    if (!sets.length) return;
-    var n = sets[0].children.length;
-    if (n < 2) return;
-    var dots = doc.createElement('div');
-    dots.className = 'shots__dots';
-    dots.setAttribute('role', 'group');
-    dots.setAttribute('aria-label', 'Screenshots');
-    var btns = [];
-    var idx = 0, timer = null, visible = false, hovering = false, chosen = false;
-    var go = function (i) {
-      idx = (i + n) % n;
-      sets.forEach(function (set) {
-        var k = idx % set.children.length;
-        each(set.children, function (img, j) { img.classList.toggle('is-on', j === k); });
-      });
-      btns.forEach(function (b, j) { b.setAttribute('aria-pressed', j === idx ? 'true' : 'false'); });
-    };
-    var sync = function () {
-      var want = visible && !hovering && !chosen && !reduce;   // once someone picks a screenshot, it stays
-      if (want && !timer) timer = setInterval(function () { go(idx + 1); }, 4200);
-      if (!want && timer) { clearInterval(timer); timer = null; }
-    };
-    for (var i = 0; i < n; i++) (function (i) {
-      var b = doc.createElement('button');
-      b.type = 'button';
-      b.setAttribute('aria-label', 'Show screenshot ' + (i + 1) + ' of ' + n);
-      b.addEventListener('click', function () { chosen = true; go(i); sync(); });
-      dots.appendChild(b);
-      btns.push(b);
-    })(i);
-    show.appendChild(dots);
-    go(0);
-    show.addEventListener('pointerenter', function () { hovering = true; sync(); });
-    show.addEventListener('pointerleave', function () { hovering = false; sync(); });
-    if ('IntersectionObserver' in window) {
-      new IntersectionObserver(function (es) { visible = es[0].isIntersecting; sync(); }, { threshold: 0.4 }).observe(show);
+  function lean(now) {
+    tilt.raf = 0;
+    var dt = tilt.then ? now - tilt.then : 16;
+    tilt.then = now;
+    var resting = now - tilt.moved > REST;
+    var ax = resting ? 0 : tilt.ax, ay = resting ? 0 : tilt.ay;
+    var k = 1 - Math.exp(-dt / (resting ? 320 : 170));     // the same pace on a slow screen and a fast one
+    tilt.x += (ax - tilt.x) * k;
+    tilt.y += (ay - tilt.y) * k;
+    if (resting && Math.abs(tilt.x) < 0.02 && Math.abs(tilt.y) < 0.02) {   // level again: drop the 3D transform altogether
+      tilt.x = 0; tilt.y = 0; tilt.then = 0;
+      board.classList.remove("is-leaning");
+      return;
     }
+    board.style.setProperty("--rx", tilt.x.toFixed(3) + "deg");
+    board.style.setProperty("--ry", tilt.y.toFixed(3) + "deg");
+    board.style.setProperty("--lift", Math.min(1, Math.sqrt(tilt.x * tilt.x + tilt.y * tilt.y) / MAX).toFixed(3));
+    board.classList.add("is-leaning");
+    tilt.raf = requestAnimationFrame(lean);
+  }
+  function aim(x, y) {
+    tilt.ax = x; tilt.ay = y;
+    tilt.moved = x || y ? performance.now() : 0;
+    if (!tilt.raf) tilt.raf = requestAnimationFrame(lean);
+  }
+  function leaning() { return board && fine.matches && wide.matches && !still.matches; }
+
+  if (board && window.requestAnimationFrame && window.performance) {
+    window.addEventListener("pointermove", function (ev) {
+      if (!leaning() || (ev.pointerType && ev.pointerType !== "mouse" && ev.pointerType !== "pen")) return;
+      var nx = ev.clientX / window.innerWidth - 0.5, ny = ev.clientY / window.innerHeight - 0.5;
+      aim(-ny * 2 * MAX * 0.75, nx * 2 * MAX);
+    }, { passive: true });
+    document.addEventListener("mouseleave", function () { aim(0, 0); });
+    window.addEventListener("blur", function () { aim(0, 0); });
+    var level = function () { if (!leaning()) aim(0, 0); };
+    [still, fine, wide].forEach(function (q) { if (q.addEventListener) q.addEventListener("change", level); });
+  }
+
+  /* ---- the light on a card follows the mouse ---- */
+  Array.prototype.forEach.call(document.querySelectorAll(".pane"), function (pane) {
+    pane.addEventListener("pointermove", function (ev) {
+      if (ev.pointerType && ev.pointerType !== "mouse" && ev.pointerType !== "pen") return;
+      var r = pane.getBoundingClientRect();
+      pane.style.setProperty("--mx", (ev.clientX - r.left - 7).toFixed(0) + "px");
+      pane.style.setProperty("--my", (ev.clientY - r.top - 7).toFixed(0) + "px");
+    }, { passive: true });
+    pane.addEventListener("pointerleave", function () {
+      pane.style.removeProperty("--mx");
+      pane.style.removeProperty("--my");
+    });
   });
 
-  /* ---------- devices lean toward the pointer, the main buttons pull toward it ---------- */
-  if (fine && !reduce) {
-    each($$('[data-tilt]'), function (el) {
-      var host = el.parentNode;
-      host.addEventListener('pointermove', function (ev) {
-        var r = host.getBoundingClientRect();
-        var x = (ev.clientX - r.left) / r.width - 0.5, y = (ev.clientY - r.top) / r.height - 0.5;
-        el.style.setProperty('--ry', (x * 9).toFixed(2) + 'deg');
-        el.style.setProperty('--rx', (-y * 6).toFixed(2) + 'deg');
-      }, { passive: true });
-      host.addEventListener('pointerleave', function () {
-        el.style.setProperty('--ry', '0deg');
-        el.style.setProperty('--rx', '0deg');
-      });
-    });
-
-    each($$('[data-magnet]'), function (el) {
-      el.addEventListener('pointermove', function (ev) {
-        var r = el.getBoundingClientRect();
-        var x = (ev.clientX - r.left) / r.width - 0.5, y = (ev.clientY - r.top) / r.height - 0.5;
-        el.style.transform = 'translate(' + (x * 10).toFixed(1) + 'px,' + (y * 8).toFixed(1) + 'px)';
-      }, { passive: true });
-      el.addEventListener('pointerleave', function () { el.style.transform = ''; });
-    });
-  }
-
-  /* ---------- footer: the name lights up under the pointer ---------- */
-  var mark = doc.querySelector('.foot__mark');
-  if (mark && fine) {
-    var foot = mark.parentNode;
-    foot.addEventListener('pointermove', function (ev) {
-      var r = mark.getBoundingClientRect();
-      mark.style.setProperty('--fx', (ev.clientX - r.left).toFixed(0) + 'px');
-      mark.style.setProperty('--fy', (ev.clientY - r.top).toFixed(0) + 'px');
-      mark.style.setProperty('--fo', '1');
-    }, { passive: true });
-    foot.addEventListener('pointerleave', function () { mark.style.setProperty('--fo', '0'); });
-  }
-
-  /* ---------- copy buttons ---------- */
-  var flash = function (btn) {
-    var done = btn.getAttribute('data-done');
-    if (!done) return;
-    if (!btn.getAttribute('data-label')) btn.setAttribute('data-label', btn.textContent);
-    btn.textContent = done;
-    btn.classList.add('is-done');
-    clearTimeout(btn._t);
-    btn._t = setTimeout(function () {
-      btn.textContent = btn.getAttribute('data-label');
-      btn.classList.remove('is-done');
-    }, 1800);
-  };
-  var selectNode = function (node) {
-    try {
-      var range = doc.createRange();
-      range.selectNodeContents(node);
+  /* ---- Copy ---- */
+  var live = document.getElementById("live");
+  Array.prototype.forEach.call(document.querySelectorAll("[data-copy]"), function (btn) {
+    var label = btn.textContent, timer = 0;
+    function say(text, ok) {
+      btn.textContent = text;
+      btn.classList.toggle("is-done", !!ok);
+      if (live) live.textContent = ok ? "Email address copied." : "";
+      clearTimeout(timer);
+      timer = setTimeout(function () { btn.textContent = label; btn.classList.remove("is-done"); }, 1800);
+    }
+    function pick() {                                      // no clipboard access: select the address so Ctrl+C works
+      var el = btn.previousElementSibling;
+      if (!el || !window.getSelection) return;
+      var range = document.createRange();
+      range.selectNodeContents(el);
       var sel = window.getSelection();
       sel.removeAllRanges();
       sel.addRange(range);
-    } catch (e) { /* nothing more to try */ }
-  };
-  doc.addEventListener('click', function (ev) {
-    var btn = ev.target.closest ? ev.target.closest('[data-copy]') : null;
-    if (!btn) return;
-    // if the browser will not copy, select the text beside the button so it can be copied by hand
-    var fallback = function () { selectNode(btn.previousElementSibling || btn); };
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(btn.getAttribute('data-copy')).then(function () { flash(btn); }, fallback);
-    } else fallback();
+      say("Selected", false);
+    }
+    btn.addEventListener("click", function () {
+      var text = btn.getAttribute("data-copy");
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(function () { say("Copied", true); }, pick);
+      } else {
+        pick();
+      }
+    });
   });
+
+  /* ---- work on a phone: swipe sideways, or use the dots ---- */
+  var row = document.getElementById("works"), dots = document.getElementById("dots");
+  if (row && dots) {
+    var pieces = Array.prototype.slice.call(row.children);
+    var marks = Array.prototype.slice.call(dots.querySelectorAll("button"));
+    var show = function (i) {
+      var el = pieces[Math.max(0, Math.min(pieces.length - 1, i))];
+      var pad = parseFloat(getComputedStyle(row).scrollPaddingLeft) || 0;
+      row.scrollTo({ left: el.offsetLeft - pad, behavior: still.matches ? "auto" : "smooth" });
+    };
+    var mark = function (i) {
+      marks.forEach(function (b, n) { if (n === i) b.setAttribute("aria-current", "true"); else b.removeAttribute("aria-current"); });
+    };
+    dots.hidden = false;
+    marks.forEach(function (b, i) { b.addEventListener("click", function () { show(i); }); });
+    if ("IntersectionObserver" in window) {
+      var part = pieces.map(function () { return 0; });
+      var watch = new IntersectionObserver(function (entries) {
+        entries.forEach(function (en) { part[pieces.indexOf(en.target)] = en.intersectionRatio; });
+        mark(part.indexOf(Math.max.apply(null, part)));
+      }, { root: row, threshold: [0.2, 0.4, 0.6, 0.8, 1] });
+      pieces.forEach(function (el) { watch.observe(el); });
+    }
+  }
+
+  /* ---- the bar on a phone shows which card is on screen ---- */
+  var links = Array.prototype.slice.call(document.querySelectorAll(".dock a[href^='#']"));
+  if (links.length && "IntersectionObserver" in window) {
+    var seen = {};
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) { seen[en.target.id] = en.isIntersecting ? en.intersectionRatio : 0; });
+      var best = null, top = 0;
+      Object.keys(seen).forEach(function (id) { if (seen[id] > top) { top = seen[id]; best = id; } });
+      if (!best) return;
+      links.forEach(function (a) {
+        if (a.getAttribute("href") === "#" + best) a.setAttribute("aria-current", "true");
+        else a.removeAttribute("aria-current");
+      });
+    }, { rootMargin: "-35% 0px -45% 0px", threshold: [0, 0.01, 0.25, 0.5, 0.75, 1] });
+    links.forEach(function (a) {
+      var el = document.getElementById(a.getAttribute("href").slice(1));
+      if (el) io.observe(el);
+    });
+  }
 })();
